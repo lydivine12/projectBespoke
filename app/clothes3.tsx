@@ -21,7 +21,7 @@ export default function ProductDetailScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* Back Button */}
+        {/* Back Button */}ed
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}

@@ -1,4 +1,41 @@
+
+import { Platform } from 'react-native';
 import { API_BASE_URL, API_ENDPOINTS } from '../constants/api';
+
+// Token management
+async function getAuthToken(): Promise<string | null> {
+  try {
+    if (Platform.OS === 'web') {
+      return localStorage.getItem('bespoke_access_token');
+    }
+
+    return null;
+  } catch (error) {
+    console.error('Unable to retrieve token:', error);
+    return null;
+  }
+}
+
+export async function setAuthToken(token: string): Promise<void> {
+  try {
+    if (Platform.OS === 'web') {
+      localStorage.setItem('bespoke_access_token', token);
+    }
+  } catch (error) {
+    console.error('Unable to save token:', error);
+    throw error;
+  }
+}
+
+export async function removeAuthToken(): Promise<void> {
+  try {
+    if (Platform.OS === 'web') {
+      localStorage.removeItem('bespoke_access_token');
+    }
+  } catch (error) {
+    console.error('Unable to remove token:', error);
+  }
+}
 
 // Generic API request handler
 async function apiRequest(
@@ -8,16 +45,27 @@ async function apiRequest(
   headers: Record<string, string> = {}
 ) {
   const url = `${API_BASE_URL}${endpoint}`;
-  
+
   const defaultHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
+    Accept: 'application/json',
     ...headers,
   };
 
-  // Add auth token if available
-  const token = await getAuthToken();
-  if (token) {
-    defaultHeaders['Authorization'] = `Bearer ${token}`;
+  if (body !== undefined) {
+    defaultHeaders['Content-Type'] = 'application/json';
+  }
+
+  // Do not send an old token during login or registration
+  const isPublicEndpoint =
+    endpoint === API_ENDPOINTS.LOGIN ||
+    endpoint === API_ENDPOINTS.REGISTER;
+
+  if (!isPublicEndpoint) {
+    const token = await getAuthToken();
+
+    if (token) {
+      defaultHeaders['Authorization'] = `Bearer ${token}`;
+    }
   }
 
   const config: RequestInit = {
@@ -25,59 +73,55 @@ async function apiRequest(
     headers: defaultHeaders,
   };
 
-  if (body && (method === 'POST' || method === 'PUT' || method === 'PATCH')) {
+  if (
+    body !== undefined &&
+    ['POST', 'PUT', 'PATCH'].includes(method)
+  ) {
     config.body = JSON.stringify(body);
   }
 
   try {
+    console.log('API Request:', method, url);
+
     const response = await fetch(url, config);
-    
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.log('Error response text:', errorText);
-      let errorMessage = `HTTP error! status: ${response.status}`;
-      
+    const responseText = await response.text();
+
+    let responseData: any = {};
+
+    if (responseText) {
       try {
-        const errorData = JSON.parse(errorText);
-        console.log('Error response JSON:', errorData);
-        errorMessage = errorData.message || errorData.detail || errorData.error || JSON.stringify(errorData);
-      } catch (e) {
-        errorMessage = errorText || errorMessage;
+        responseData = JSON.parse(responseText);
+      } catch {
+        responseData = { message: responseText };
       }
-      
+    }
+
+    if (!response.ok) {
+      const errorMessage =
+        responseData.message ||
+        responseData.detail ||
+        responseData.error ||
+        JSON.stringify(responseData) ||
+        `Request failed with status ${response.status}`;
+
       throw new Error(errorMessage);
     }
 
-    return await response.json();
+    return responseData;
   } catch (error) {
     console.error('API Error:', error);
     throw error;
   }
 }
 
-// Token management
-async function getAuthToken(): Promise<string | null> {
-  // In a real app, you'd use AsyncStorage or SecureStore
-  // For now, return null
-  return null;
-}
-
-export async function setAuthToken(token: string): Promise<void> {
-  // In a real app, you'd use AsyncStorage or SecureStore
-  // For now, this is a placeholder
-  console.log('Token set:', token);
-}
-
-export async function removeAuthToken(): Promise<void> {
-  // In a real app, you'd use AsyncStorage or SecureStore
-  // For now, this is a placeholder
-  console.log('Token removed');
-}
-
 // Authentication API
 export const authAPI = {
   login: async (email: string, password: string) => {
-    return apiRequest(API_ENDPOINTS.LOGIN, 'POST', { email, password });
+    return apiRequest(
+      API_ENDPOINTS.LOGIN,
+      'POST',
+      { email, password }
+    );
   },
 
   register: async (userData: {
@@ -88,19 +132,38 @@ export const authAPI = {
     password: string;
     re_enter_password: string;
   }) => {
-    return apiRequest(API_ENDPOINTS.REGISTER, 'POST', userData);
+    return apiRequest(
+      API_ENDPOINTS.REGISTER,
+      'POST',
+      userData
+    );
   },
 
   logout: async () => {
-    return apiRequest(API_ENDPOINTS.LOGOUT, 'POST');
+    try {
+      await apiRequest(API_ENDPOINTS.LOGOUT, 'POST');
+    } finally {
+      await removeAuthToken();
+    }
   },
 
   forgotPassword: async (email: string) => {
-    return apiRequest(API_ENDPOINTS.FORGOT_PASSWORD, 'POST', { email });
+    return apiRequest(
+      API_ENDPOINTS.FORGOT_PASSWORD,
+      'POST',
+      { email }
+    );
   },
 
   resetPassword: async (token: string, newPassword: string) => {
-    return apiRequest(API_ENDPOINTS.RESET_PASSWORD, 'POST', { token, new_password: newPassword });
+    return apiRequest(
+      API_ENDPOINTS.RESET_PASSWORD,
+      'POST',
+      {
+        token,
+        new_password: newPassword,
+      }
+    );
   },
 };
 
@@ -126,7 +189,11 @@ export const ordersAPI = {
   },
 
   createOrder: async (orderData: any) => {
-    return apiRequest(API_ENDPOINTS.ORDERS, 'POST', orderData);
+    return apiRequest(
+      API_ENDPOINTS.ORDERS,
+      'POST',
+      orderData
+    );
   },
 };
 

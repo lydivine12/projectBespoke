@@ -1,5 +1,5 @@
 // API Configuration
-export const API_BASE_URL = 'https://bespoke-solutions-backend.onrender.com';
+export const API_BASE_URL = 'https://backendbespoke.onrender.com';
 
 // API Endpoints
 export const API_ENDPOINTS = {

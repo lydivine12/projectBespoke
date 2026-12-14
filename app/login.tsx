@@ -1,12 +1,13 @@
+
 import {
-    Alert,
-    Image,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-    ActivityIndicator,
+  Image,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  ActivityIndicator,
+  Keyboard,
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
@@ -17,41 +18,48 @@ import { authAPI, setAuthToken } from "../services/api";
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  const handleForgotPassword = () => {
-    if (!email) {
-      Alert.alert("Email Required", "Please enter your email first");
-      return;
-    }
-
-    router.push({
-      pathname: "/forgot",
-      params: { email },
-    });
-  };
+  const [error, setError] = useState("");
 
   const handleLogin = async () => {
-    if (!email || !password) {
-      Alert.alert("Error", "Please fill in all fields");
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !password.trim()) {
+      setError("Please enter your email and password.");
       return;
     }
 
+    if (loading) return;
+
+    Keyboard.dismiss();
     setLoading(true);
+    setError("");
+
     try {
-      const response = await authAPI.login(email, password);
-      
-      // Store the token if provided
-      if (response.access_token || response.token) {
-        await setAuthToken(response.access_token || response.token);
+      const response = await authAPI.login(cleanEmail, password);
+
+      console.log("Login response:", response);
+
+      const token =
+        response?.access_token ||
+        response?.access ||
+        response?.token ||
+        response?.data?.access_token ||
+        response?.data?.access;
+
+      if (!token || typeof token !== "string") {
+        throw new Error("Login succeeded, but no access token was returned.");
       }
-      
-      Alert.alert("Success", "Login successful!");
-      router.push("/home");
+
+      await setAuthToken(token);
+
+      router.replace("/home");
     } catch (error: any) {
-      Alert.alert("Login Failed", error.message || "An error occurred during login");
+      console.error("Login failed:", error);
+      setError(
+        error?.message || "Unable to login. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -63,10 +71,8 @@ export default function LoginScreen() {
         Hey,{"\n"}Welcome{"\n"}Back
       </Text>
 
-      {/* Email */}
       <View style={styles.inputContainer}>
         <Ionicons name="mail-outline" size={22} color="#8A8A8A" />
-
         <TextInput
           placeholder="Email"
           placeholderTextColor="#8A8A8A"
@@ -75,13 +81,13 @@ export default function LoginScreen() {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          editable={!loading}
         />
       </View>
 
-      {/* Password */}
       <View style={styles.inputContainer}>
         <Ionicons name="lock-closed-outline" size={22} color="#8A8A8A" />
-
         <TextInput
           placeholder="Password"
           placeholderTextColor="#8A8A8A"
@@ -89,9 +95,16 @@ export default function LoginScreen() {
           secureTextEntry={!showPassword}
           value={password}
           onChangeText={setPassword}
+          autoCapitalize="none"
+          editable={!loading}
+          onSubmitEditing={handleLogin}
+          returnKeyType="go"
         />
 
-        <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+        <TouchableOpacity
+          onPress={() => setShowPassword(!showPassword)}
+          disabled={loading}
+        >
           <Ionicons
             name={showPassword ? "eye-outline" : "eye-off-outline"}
             size={22}
@@ -100,12 +113,15 @@ export default function LoginScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Forgot */}
-      <TouchableOpacity onPress={handleForgotPassword}>
+      <TouchableOpacity
+        onPress={() => router.push("/forgot")}
+        disabled={loading}
+      >
         <Text style={styles.forgot}>Forgot password?</Text>
       </TouchableOpacity>
 
-      {/* Login */}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
       <TouchableOpacity
         style={styles.loginBtn}
         onPress={handleLogin}
@@ -118,7 +134,6 @@ export default function LoginScreen() {
         )}
       </TouchableOpacity>
 
-      {/* Google */}
       <TouchableOpacity style={styles.googleBtn}>
         <View style={styles.googleButtonContent}>
           <Image
@@ -130,10 +145,13 @@ export default function LoginScreen() {
         </View>
       </TouchableOpacity>
 
-      {/* Register */}
-      <TouchableOpacity onPress={() => router.push("/register")}>
+      <TouchableOpacity
+        onPress={() => router.push("/register")}
+        disabled={loading}
+      >
         <Text style={styles.bottomText}>
-          Don’t have an account? <Text style={styles.signup}>Sign Up</Text>
+          Don’t have an account?{" "}
+          <Text style={styles.signup}>Sign Up</Text>
         </Text>
       </TouchableOpacity>
     </View>
@@ -147,14 +165,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 25,
     justifyContent: "center",
   },
-
   title: {
     color: "#fff",
     fontSize: 50,
     fontWeight: "bold",
     marginBottom: 50,
   },
-
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -166,21 +182,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#2D3552",
   },
-
   input: {
     flex: 1,
     color: "#fff",
     marginLeft: 12,
     fontSize: 16,
   },
-
   forgot: {
     color: "#fff",
     textAlign: "right",
-    marginBottom: 35,
+    marginBottom: 25,
     fontWeight: "600",
   },
-
+  error: {
+    color: "#ff7777",
+    marginBottom: 15,
+    textAlign: "center",
+  },
   loginBtn: {
     backgroundColor: "#F2F2F2",
     borderRadius: 35,
@@ -189,12 +207,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-
   loginText: {
     fontSize: 20,
     fontWeight: "bold",
   },
-
   googleBtn: {
     backgroundColor: "#F2F2F2",
     borderRadius: 35,
@@ -203,30 +219,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 30,
   },
-
   googleButtonContent: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-
   googleLogo: {
     width: 24,
     height: 24,
   },
-
   googleText: {
     fontSize: 18,
     fontWeight: "bold",
     color: "#000",
   },
-
   bottomText: {
     textAlign: "center",
     color: "#8A8A8A",
     fontSize: 17,
   },
-
   signup: {
     color: "#fff",
     fontWeight: "bold",
